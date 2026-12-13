@@ -10,16 +10,17 @@ import { Button } from "@/components/ui/button";
 export default function TrackPage() {
   const [trackingId, setTrackingId] = useState("");
   const [searchResult, setSearchResult] = useState<any>(null);
-  const [hasSearched, setHasSearched] = useState(false);
-  const [loading, setLoading] = useState(false);
+  // আলাদা বুলিয়ান স্টেটের বদলে একটি সিঙ্গেল স্টেট ব্যবহার করুন
+  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!trackingId.trim()) return;
 
+    setStatus("loading");
+    setSearchResult(null);
+
     try {
-      setLoading(true);
-      setHasSearched(true);
       const BACKEND_URL =
         process.env.NEXT_PUBLIC_API_URL ||
         "https://desh-parcel-backend.vercel.app";
@@ -29,19 +30,22 @@ export default function TrackPage() {
       );
       const result = await res.json();
 
-      if (!res.ok) {
-        throw new Error(result.message || "Shipment not found.");
+      // ডাটা আসলেই আছে কিনা তা নিশ্চিত হয়ে নিন
+      const parcelData = result?.data;
+
+      if (!res.ok || !parcelData || Object.keys(parcelData).length === 0) {
+        throw new Error(result?.message || "Shipment not found.");
       }
 
-      setSearchResult(result.data);
+      setSearchResult(parcelData);
+      setStatus("success");
     } catch (error: any) {
       setSearchResult(null);
+      setStatus("error");
       toast.error("Tracking Failed", {
         description:
           error.message || "Could not retrieve parcel tracking info.",
       });
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -57,7 +61,6 @@ export default function TrackPage() {
             priority
             className="object-cover object-center filter brightness-90 contrast-105"
           />
-          {/* Light Mode White Gradient & Dark Mode Fixed Gradient Overlay */}
           <div className="absolute inset-0 bg-gradient-to-r from-white/95 via-white/85 to-white/70 dark:from-[#070b19]/95 dark:via-[#070b19]/85 dark:to-[#070b19]/70 backdrop-blur-[3px]" />
         </div>
 
@@ -128,115 +131,136 @@ export default function TrackPage() {
             </div>
             <Button
               type="submit"
-              disabled={loading}
+              disabled={status === "loading"}
               className="h-13 px-8 rounded-2xl font-bold uppercase tracking-wider bg-red-600 hover:bg-red-700 text-white shadow-red-600/30 cursor-pointer shrink-0"
             >
-              {loading ? "Searching..." : "Track Package"}
+              {status === "loading" ? "Finding..." : "Track Package"}
             </Button>
           </form>
 
-          {/* Search Result Display */}
-          {hasSearched && (
+          {/* 1. Loading State: Finding your parcel */}
+          {status === "loading" && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-10 relative z-10 bg-slate-100 dark:bg-[#050814] border border-red-700/20 rounded-2xl p-8 text-center space-y-3"
+            >
+              <div className="h-9 w-9 border-3 border-red-700 border-t-transparent rounded-full animate-spin mx-auto" />
+              <h4 className="text-base font-bold text-slate-900 dark:text-white">
+                Finding your parcel...
+              </h4>
+              <p className="text-xs text-slate-600 dark:text-gray-300">
+                Please wait while we fetch live updates for{" "}
+                <span className="font-semibold text-red-700">{trackingId}</span>
+              </p>
+            </motion.div>
+          )}
+
+          {/* 2. Success State: Parcel Found */}
+          {status === "success" && searchResult && (
             <div className="mt-10 relative z-10">
-              {searchResult ? (
-                <motion.div
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="bg-slate-100 dark:bg-[#050814] border border-red-700/30 rounded-2xl p-6 md:p-8 space-y-6"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-6 border-b border-slate-200 dark:border-white/10 gap-4">
-                    <div>
-                      <span className="text-xs uppercase tracking-widest text-red-700 font-bold block">
-                        Shipment ID: {searchResult.trackingId}
+              <motion.div
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-slate-100 dark:bg-[#050814] border border-red-700/30 rounded-2xl p-6 md:p-8 space-y-6"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-6 border-b border-slate-200 dark:border-white/10 gap-4">
+                  <div>
+                    <span className="text-xs uppercase tracking-widest text-red-700 font-bold block">
+                      Shipment ID: {searchResult.trackingId}
+                    </span>
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white mt-1">
+                      Status:{" "}
+                      <span className="text-red-700">
+                        {searchResult.status}
                       </span>
-                      <h3 className="text-xl font-bold text-slate-900 dark:text-white mt-1">
-                        Status:{" "}
-                        <span className="text-red-700">
-                          {searchResult.status}
-                        </span>
-                      </h3>
-                    </div>
-                    <div className="text-left sm:text-right">
-                      <p className="text-xs text-slate-600 dark:text-gray-300">
-                        Category & Weight
-                      </p>
-                      <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                        {searchResult.category} ({searchResult.weight} kg)
-                      </p>
-                    </div>
+                    </h3>
                   </div>
-
-                  {/* Address & Sender/Receiver Info */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div className="bg-white dark:bg-[#0b132b] p-4 rounded-xl border border-slate-200 dark:border-white/10 space-y-1">
-                      <p className="text-slate-600 dark:text-gray-300 uppercase font-bold text-[10px]">
-                        Receiver Info
-                      </p>
-                      <p className="font-bold text-slate-900 dark:text-white">
-                        {searchResult.receiverName}
-                      </p>
-                      <p className="text-slate-600 dark:text-gray-300">
-                        {searchResult.receiverPhone}
-                      </p>
-                      <p className="text-slate-600 dark:text-gray-300 truncate">
-                        {searchResult.deliveryAddress}
-                      </p>
-                    </div>
-                    <div className="bg-white dark:bg-[#0b132b] p-4 rounded-xl border border-slate-200 dark:border-white/10 space-y-1">
-                      <p className="text-slate-600 dark:text-gray-300 uppercase font-bold text-[10px]">
-                        Pickup Address
-                      </p>
-                      <p className="text-slate-600 dark:text-gray-300 truncate">
-                        {searchResult.pickupAddress}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Tracking Logs / Timeline Steps */}
-                  <div className="space-y-4 pt-2">
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-gray-300">
-                      Transit Logs & History
+                  <div className="text-left sm:text-right">
+                    <p className="text-xs text-slate-600 dark:text-gray-300">
+                      Category & Weight
                     </p>
-                    <div className="space-y-3">
-                      {searchResult.trackingLogs?.map(
-                        (log: any, idx: number) => (
-                          <div
-                            key={idx}
-                            className="p-4 rounded-xl bg-white dark:bg-[#0b132b] border border-slate-200 dark:border-white/10 flex items-center justify-between gap-4"
-                          >
-                            <div className="space-y-1">
-                              <span className="inline-flex px-2 py-0.5 rounded-full bg-red-700/20 text-red-700 text-[10px] font-bold uppercase border border-red-700/30">
-                                {log.status}
-                              </span>
-                              <p className="text-xs text-slate-900 dark:text-white font-medium">
-                                {log.note}
-                              </p>
-                            </div>
-                            <p className="text-[10px] text-gray-500 shrink-0">
-                              {new Date(log.createdAt).toLocaleString()}
+                    <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                      {searchResult.category} ({searchResult.weight} kg)
+                    </p>
+                  </div>
+                </div>
+
+                {/* Address & Sender/Receiver Info */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="bg-white dark:bg-[#0b132b] p-4 rounded-xl border border-slate-200 dark:border-white/10 space-y-1">
+                    <p className="text-slate-600 dark:text-gray-300 uppercase font-bold text-[10px]">
+                      Receiver Info
+                    </p>
+                    <p className="font-bold text-slate-900 dark:text-white">
+                      {searchResult.receiverName}
+                    </p>
+                    <p className="text-slate-600 dark:text-gray-300">
+                      {searchResult.receiverPhone}
+                    </p>
+                    <p className="text-slate-600 dark:text-gray-300 truncate">
+                      {searchResult.deliveryAddress}
+                    </p>
+                  </div>
+                  <div className="bg-white dark:bg-[#0b132b] p-4 rounded-xl border border-slate-200 dark:border-white/10 space-y-1">
+                    <p className="text-slate-600 dark:text-gray-300 uppercase font-bold text-[10px]">
+                      Pickup Address
+                    </p>
+                    <p className="text-slate-600 dark:text-gray-300 truncate">
+                      {searchResult.pickupAddress}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Tracking Logs / Timeline Steps */}
+                <div className="space-y-4 pt-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-gray-300">
+                    Transit Logs & History
+                  </p>
+                  <div className="space-y-3">
+                    {searchResult.trackingLogs?.map(
+                      (log: any, idx: number) => (
+                        <div
+                          key={idx}
+                          className="p-4 rounded-xl bg-white dark:bg-[#0b132b] border border-slate-200 dark:border-white/10 flex items-center justify-between gap-4"
+                        >
+                          <div className="space-y-1">
+                            <span className="inline-flex px-2 py-0.5 rounded-full bg-red-700/20 text-red-700 text-[10px] font-bold uppercase border border-red-700/30">
+                              {log.status}
+                            </span>
+                            <p className="text-xs text-slate-900 dark:text-white font-medium">
+                              {log.note}
                             </p>
                           </div>
-                        ),
-                      )}
-                    </div>
+                          <p className="text-[10px] text-gray-500 shrink-0">
+                            {new Date(log.createdAt).toLocaleString()}
+                          </p>
+                        </div>
+                      ),
+                    )}
                   </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="bg-slate-100 dark:bg-[#050814] border border-red-700/20 rounded-2xl p-8 text-center space-y-3"
-                >
-                  <ShieldAlert className="h-10 w-10 text-red-700 mx-auto" />
-                  <h4 className="text-lg font-bold text-slate-900 dark:text-white">
-                    No Shipment Found
-                  </h4>
-                  <p className="text-xs text-slate-600 dark:text-gray-300 max-w-md mx-auto">
-                    We couldn&apos;t find any parcel matching this tracking
-                    number in our database. Please double check the ID.
-                  </p>
-                </motion.div>
-              )}
+                </div>
+              </motion.div>
+            </div>
+          )}
+
+          {/* 3. Error State: Only when explicitly failed */}
+          {status === "error" && (
+            <div className="mt-10 relative z-10">
+              <motion.div
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-slate-100 dark:bg-[#050814] border border-red-700/20 rounded-2xl p-8 text-center space-y-3"
+              >
+                <ShieldAlert className="h-10 w-10 text-red-700 mx-auto" />
+                <h4 className="text-lg font-bold text-slate-900 dark:text-white">
+                  No Shipment Found
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-gray-300 max-w-md mx-auto">
+                  We couldn&apos;t find any parcel matching this tracking
+                  number in our database. Please double check the ID.
+                </p>
+              </motion.div>
             </div>
           )}
         </div>

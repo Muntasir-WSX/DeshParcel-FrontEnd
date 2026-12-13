@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin } from "lucide-react";
+import { Check, Copy, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import LoadingSkeleton from "@/components/shared/loading";
@@ -18,9 +18,27 @@ export default function ManageParcelsPage() {
   const [rejectReason, setRejectReason] = useState("");
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
 
+  // কোন আইডিটি কপি হয়েছে তা ট্র্যাক করার স্টেট
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
   useEffect(() => {
     fetchParcelsAndRiders();
   }, []);
+
+  const handleCopyTrackingId = async (trackingId: string) => {
+    try {
+      await navigator.clipboard.writeText(trackingId);
+      setCopiedId(trackingId);
+      toast.success("Copied!", {
+        description: `Tracking ID ${trackingId} copied to clipboard.`,
+      });
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      toast.error("Copy Failed", {
+        description: "Could not copy tracking ID.",
+      });
+    }
+  };
 
   const fetchParcelsAndRiders = async () => {
     try {
@@ -225,13 +243,27 @@ export default function ManageParcelsPage() {
                     className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
                   >
                     <td className="py-4 px-4">
-                      <p className="font-mono font-bold text-slate-900 dark:text-white">
-                        {p.trackingId}
-                      </p>
-                      <div className="text-[10px] text-red-700 uppercase font-semibold flex items-center gap-1 mt-0.5">
+                      <div className="flex items-center gap-2">
+                        <p className="font-mono font-bold text-slate-900 dark:text-white">
+                          {p.trackingId}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyTrackingId(p.trackingId)}
+                          title="Copy Tracking ID"
+                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-red-700/15 hover:text-red-700 text-slate-600 dark:text-gray-300 transition-colors cursor-pointer"
+                        >
+                          {copiedId === p.trackingId ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                      <div className="text-[10px] text-red-700 uppercase font-semibold flex items-center gap-1 mt-1">
                         <span>{p.category}</span>
                         <span>
-                          • {p.payment?.amount || p.codAmount || 0} Tk
+                          - {p.payment?.amount || p.codAmount || 0} Tk
                         </span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[8px] font-bold border ${

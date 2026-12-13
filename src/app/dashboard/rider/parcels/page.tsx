@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, MapPin, ShieldCheck } from "lucide-react";
+import { MapPin, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import LoadingSkeleton from "@/components/shared/loading";
@@ -153,7 +153,7 @@ export default function RiderParcelsPage() {
                   <th className="py-4 px-4">Tracking ID & Category</th>
                   <th className="py-4 px-4">Sender Contact</th>
                   <th className="py-4 px-4">Receiver & Delivery Address</th>
-                  <th className="py-4 px-4">Status & OTP Security</th>
+                  <th className="py-4 px-4">Status</th>
                   <th className="py-4 px-4 text-right">Delivery Action</th>
                 </tr>
               </thead>
@@ -204,12 +204,6 @@ export default function RiderParcelsPage() {
                         >
                           {p.status}
                         </span>
-                        {isOutForDelivery && p.deliveryOtp && (
-                          <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-red-100 dark:bg-red-700/10 border border-red-300 dark:border-red-700/30 text-red-700 font-mono text-xs font-extrabold tracking-widest">
-                            <KeyRound className="h-3.5 w-3.5 animate-pulse" />
-                            OTP: {p.deliveryOtp}
-                          </div>
-                        )}
                       </td>
                       <td className="py-4 px-4 text-right">
                         {isDelivered ? (

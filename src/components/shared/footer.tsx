@@ -60,7 +60,7 @@ export default function Footer() {
 
       <div className="relative z-10 max-w-7xl mx-auto px-6 md:px-12">
         {/* Quick Parcel Estimate & Booking CTA */}
-        <div className="bg-white dark:bg-[#0b132b] backdrop-blur-md border border-red-700/25 rounded-3xl p-6 md:p-10 mb-14 flex flex-col lg:flex-row items-center justify-between gap-6 shadow-2xl relative overflow-hidden">
+        {/* <div className="bg-white dark:bg-[#0b132b] backdrop-blur-md border border-red-700/25 rounded-3xl p-6 md:p-10 mb-14 flex flex-col lg:flex-row items-center justify-between gap-6 shadow-2xl relative overflow-hidden">
           <div className="absolute -top-16 -right-16 w-48 h-48 bg-red-700/15 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-16 -left-16 w-48 h-48 bg-red-700/15 rounded-full blur-3xl pointer-events-none" />
 
@@ -94,7 +94,7 @@ export default function Footer() {
               </Button>
             </Link>
           </div>
-        </div>
+        </div> */}
 
         {/* Main Footer Links Grid - Balanced Columns */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-slate-200 dark:border-white/10">

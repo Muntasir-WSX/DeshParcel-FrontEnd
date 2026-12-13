@@ -1,17 +1,94 @@
 "use client";
 
-import { CheckCircle2, Clock, DollarSign, XCircle } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  CreditCard,
+  DollarSign,
+  XCircle,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import LoadingSkeleton from "@/components/shared/loading";
+import { Button } from "@/components/ui/button";
 
 export default function UserPaymentsPage() {
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
     fetchPayments();
   }, []);
+
+  const handleCopy = async (text: string, label = "ID") => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(text);
+      toast.success("Copied!", {
+        description: `${label} ${text} copied to clipboard.`,
+      });
+      setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      toast.error("Copy Failed", {
+        description: "Could not copy to clipboard.",
+      });
+    }
+  };
+
+  const handleRetryPayment = async (parcelId: string) => {
+    if (!parcelId) {
+      toast.error("Unavailable", {
+        description: "Parcel reference missing for this transaction.",
+      });
+      return;
+    }
+
+    try {
+      setRetryingId(parcelId);
+      const token = localStorage.getItem("accessToken");
+      const BACKEND_URL =
+        process.env.NEXT_PUBLIC_API_URL ||
+        "https://desh-parcel-backend.vercel.app";
+
+      const res = await fetch(`${BACKEND_URL}/api/v1/payments/init`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ parcelId }),
+      });
+
+      const result = await res.json();
+      if (!res.ok) {
+        throw new Error(result.message || "Failed to initialize payment");
+      }
+
+      const gatewayUrl =
+        result?.data?.GatewayPageURL ||
+        result?.data?.paymentUrl ||
+        result?.data?.url;
+
+      if (gatewayUrl) {
+        window.location.href = gatewayUrl;
+      } else {
+        toast.success("Payment Initiated", {
+          description: "Payment session updated.",
+        });
+        fetchPayments();
+      }
+    } catch (error: any) {
+      toast.error("Retry Failed", {
+        description: error.message || "Could not restart payment.",
+      });
+    } finally {
+      setRetryingId(null);
+    }
+  };
 
   const fetchPayments = async () => {
     try {
@@ -91,26 +168,70 @@ export default function UserPaymentsPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-white/10 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-gray-400">
-                  <th className="py-4 px-4">Transaction ID</th>
+                  <th className="py-4 px-4">Transaction & Parcel ID</th>
                   <th className="py-4 px-4">Parcel Info</th>
                   <th className="py-4 px-4">Gateway</th>
                   <th className="py-4 px-4">Amount</th>
                   <th className="py-4 px-4">Status</th>
-                  <th className="py-4 px-4 text-right">Date & Time</th>
+                  <th className="py-4 px-4 text-right">Date & Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
                 {payments.map((p) => {
                   const isSuccess = p.status === "SUCCESS";
                   const isPending = p.status === "PENDING";
+                  const parcelId = p.parcelId || p.parcel?.id;
+                  const trackingId = p.parcel?.trackingId;
 
                   return (
                     <tr
                       key={p.id}
                       className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
                     >
-                      <td className="py-4 px-4 font-mono font-bold text-slate-900 dark:text-white">
-                        {p.transactionId || "N/A"}
+                      <td className="py-4 px-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">
+                            {p.transactionId || "N/A"}
+                          </span>
+                          {p.transactionId && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopy(p.transactionId, "Transaction ID")
+                              }
+                              title="Copy Transaction ID"
+                              className="p-1 rounded-md bg-slate-100 dark:bg-white/10 hover:bg-red-700/15 hover:text-red-700 text-slate-600 dark:text-gray-300 transition-colors cursor-pointer"
+                            >
+                              {copiedKey === p.transactionId ? (
+                                <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+
+                        {trackingId && (
+                          <div className="flex items-center gap-1.5 mt-1">
+                            <span className="text-[10px] font-mono text-red-700 font-semibold">
+                              {trackingId}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopy(trackingId, "Tracking ID")
+                              }
+                              title="Copy Tracking ID"
+                              className="p-0.5 rounded bg-slate-100 dark:bg-white/10 hover:text-red-700 text-slate-500 dark:text-gray-400 cursor-pointer"
+                            >
+                              {copiedKey === trackingId ? (
+                                <Check className="h-2.5 w-2.5 text-emerald-600 dark:text-emerald-400" />
+                              ) : (
+                                <Copy className="h-2.5 w-2.5" />
+                              )}
+                            </button>
+                          </div>
+                        )}
                       </td>
                       <td className="py-4 px-4 text-slate-700 dark:text-gray-300">
                         <p className="font-bold text-slate-900 dark:text-white">
@@ -146,8 +267,25 @@ export default function UserPaymentsPage() {
                           {p.status}
                         </span>
                       </td>
-                      <td className="py-4 px-4 text-right text-slate-600 dark:text-gray-400 text-[11px]">
-                        {new Date(p.createdAt).toLocaleString()}
+                      <td className="py-4 px-4 text-right space-y-1.5">
+                        <p className="text-slate-600 dark:text-gray-400 text-[11px]">
+                          {new Date(p.createdAt).toLocaleString()}
+                        </p>
+                        {!isSuccess && parcelId && (
+                          <Button
+                            size="sm"
+                            disabled={retryingId === parcelId}
+                            onClick={() => handleRetryPayment(parcelId)}
+                            className="h-7 px-3 text-[10px] font-bold uppercase bg-red-600 hover:bg-red-700 text-white cursor-pointer shadow-sm"
+                          >
+                            <CreditCard className="h-3 w-3 mr-1" />
+                            {retryingId === parcelId
+                              ? "Redirecting..."
+                              : p.status === "FAILED"
+                                ? "Retry Payment"
+                                : "Pay Now"}
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   );

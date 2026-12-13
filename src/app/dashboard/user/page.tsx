@@ -1,6 +1,15 @@
 "use client";
 
-import { AlertTriangle, MapPin, PlusCircle, Star } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  CreditCard,
+  KeyRound,
+  MapPin,
+  PlusCircle,
+  Star,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -21,6 +30,10 @@ export default function UserParcelsPage() {
   const [parcels, setParcels] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [retryingPaymentId, setRetryingPaymentId] = useState<string | null>(
+    null,
+  );
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Delete/Cancel Modal State (Shadcn AlertDialog)
   const [deleteModal, setDeleteModal] = useState<{
@@ -52,12 +65,83 @@ export default function UserParcelsPage() {
     fetchMyParcels();
   }, []);
 
+  const handleCopy = async (value: string, label: string) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(value);
+      toast.success("Copied!", {
+        description: `${label} (${value}) copied to clipboard.`,
+      });
+      setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      // Fallback for older browsers / non-HTTPS contexts
+      const textArea = document.createElement("textarea");
+      textArea.value = value;
+      document.body.appendChild(textArea);
+      textArea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textArea);
+
+      setCopiedKey(value);
+      toast.success("Copied!", {
+        description: `${label} (${value}) copied to clipboard.`,
+      });
+      setTimeout(() => setCopiedKey(null), 2000);
+    }
+  };
+
+  const handleRetryPayment = async (parcelId: string) => {
+    try {
+      setRetryingPaymentId(parcelId);
+      const token = localStorage.getItem("accessToken");
+      const BACKEND_URL =
+        process.env.NEXT_PUBLIC_API_URL ||
+        "https://desh-parcel-backend.vercel.app";
+
+      const res = await fetch(`${BACKEND_URL}/api/v1/payments/init`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ parcelId }),
+      });
+
+      const result = await res.json();
+      if (!res.ok) {
+        throw new Error(result.message || "Failed to initialize payment");
+      }
+
+      const gatewayUrl =
+        result?.data?.GatewayPageURL ||
+        result?.data?.paymentUrl ||
+        result?.data?.url;
+
+      if (gatewayUrl) {
+        window.location.href = gatewayUrl;
+      } else {
+        toast.success("Payment Initiated", {
+          description: "Redirecting to payment gateway...",
+        });
+        fetchMyParcels();
+      }
+    } catch (error: any) {
+      toast.error("Payment Retry Failed", {
+        description: error.message || "Could not restart payment session.",
+      });
+    } finally {
+      setRetryingPaymentId(null);
+    }
+  };
+
   const fetchMyParcels = async () => {
     try {
       setLoading(true);
       const token = localStorage.getItem("accessToken");
       const BACKEND_URL =
-        process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+        process.env.NEXT_PUBLIC_API_URL ||
+        "https://desh-parcel-backend.vercel.app";
 
       const res = await fetch(`${BACKEND_URL}/api/v1/users/my-parcels`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -86,7 +170,8 @@ export default function UserParcelsPage() {
       setActionLoading(parcelId);
       const token = localStorage.getItem("accessToken");
       const BACKEND_URL =
-        process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+        process.env.NEXT_PUBLIC_API_URL ||
+        "https://desh-parcel-backend.vercel.app";
 
       const res = await fetch(`${BACKEND_URL}/api/v1/parcels/${parcelId}`, {
         method: "DELETE",
@@ -116,7 +201,8 @@ export default function UserParcelsPage() {
       setSubmittingReview(true);
       const token = localStorage.getItem("accessToken");
       const BACKEND_URL =
-        process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+        process.env.NEXT_PUBLIC_API_URL ||
+        "https://desh-parcel-backend.vercel.app";
 
       const res = await fetch(`${BACKEND_URL}/api/v1/users/my-reviews`, {
         method: "POST",
@@ -203,10 +289,10 @@ export default function UserParcelsPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-white/10 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-gray-400">
-                  <th className="py-4 px-4">Tracking ID & Category</th>
+                  <th className="py-4 px-4">Tracking & Parcel ID</th>
                   <th className="py-4 px-4">Receiver Info</th>
                   <th className="py-4 px-4">Delivery Address</th>
-                  <th className="py-4 px-4">Status & Payment</th>
+                  <th className="py-4 px-4">Status, OTP & Payment</th>
                   <th className="py-4 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -214,21 +300,79 @@ export default function UserParcelsPage() {
                 {parcels.map((p) => {
                   const isPending = p.status === "PENDING";
                   const isDelivered = p.status === "DELIVERED";
+                  const isCancelled = p.status === "CANCELLED";
                   const hasReviewed = !!p.review;
+                  const paymentStatus = p.payment?.status || "PENDING";
+                  const canRetryPayment =
+                    !isCancelled &&
+                    !isDelivered &&
+                    paymentStatus !== "SUCCESS";
 
                   return (
                     <tr
                       key={p.id}
                       className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
                     >
-                      <td className="py-4 px-4">
-                        <p className="font-mono font-bold text-slate-900 dark:text-white">
-                          {p.trackingId}
-                        </p>
-                        <p className="text-[10px] text-red-700 uppercase font-semibold mt-0.5">
+                      <td className="py-4 px-4 space-y-1.5">
+                        {/* Tracking ID + Visible Copy Button */}
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">
+                            {p.trackingId}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopy(p.trackingId, "Tracking ID")
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-white/10 hover:bg-red-600 hover:text-white text-slate-700 dark:text-gray-200 text-[10px] font-semibold transition-colors cursor-pointer"
+                          >
+                            {copiedKey === p.trackingId ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-500" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                <span>Copy</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        {/* Parcel ID + Visible Copy Button */}
+                        {p.id && (
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-gray-400 font-mono">
+                            <span title={p.id}>
+                              ID: {String(p.id).slice(0, 8)}...
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopy(String(p.id), "Parcel ID")
+                              }
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/5 hover:bg-red-600 hover:text-white text-slate-600 dark:text-gray-300 text-[9px] font-sans font-semibold transition-colors cursor-pointer"
+                            >
+                              {copiedKey === String(p.id) ? (
+                                <>
+                                  <Check className="h-2.5 w-2.5 text-emerald-500" />
+                                  <span>Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-2.5 w-2.5" />
+                                  <span>Copy ID</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+
+                        <p className="text-[10px] text-red-700 uppercase font-semibold">
                           {p.category} • {p.weight} kg
                         </p>
                       </td>
+
                       <td className="py-4 px-4 text-slate-700 dark:text-gray-300">
                         <p className="font-semibold text-slate-900 dark:text-white">
                           {p.receiverName}
@@ -237,79 +381,122 @@ export default function UserParcelsPage() {
                           {p.receiverPhone}
                         </p>
                       </td>
+
                       <td className="py-4 px-4 text-slate-700 dark:text-gray-300 max-w-xs truncate">
                         <p className="flex items-center gap-1 text-[11px]">
                           <MapPin className="h-3 w-3 text-red-700 shrink-0" />{" "}
                           {p.deliveryAddress}
                         </p>
                       </td>
-                      <td className="py-4 px-4 space-y-1">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase border ${
-                            isDelivered
-                              ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30"
-                              : isPending
-                                ? "bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-400 border-amber-300 dark:border-amber-500/30"
-                                : "bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-400 border-blue-300 dark:border-blue-500/30"
-                          }`}
-                        >
-                          {p.status}
-                        </span>
-                        <p className="text-[10px] text-slate-500 dark:text-gray-400">
-                          Fee: ৳{p.payment?.amount || 0} (
-                          {p.payment?.status || "PENDING"})
-                        </p>
-                      </td>
-                      <td className="py-4 px-4 text-right space-x-2">
-                        <Link href={`/Track`} target="_blank">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 px-3 text-[10px] font-bold uppercase bg-slate-100 dark:bg-[#050814] border-slate-300 dark:border-white/20 text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 cursor-pointer"
-                          >
-                            Track
-                          </Button>
-                        </Link>
 
-                        {/* Give Review Button for Delivered Parcels */}
-                        {isDelivered && !hasReviewed && (
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              setReviewModal({
-                                isOpen: true,
-                                parcelId: p.id,
-                                trackingId: p.trackingId,
-                              })
-                            }
-                            className="h-7 px-3 text-[10px] font-bold uppercase bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-400 hover:bg-amber-500 hover:text-white border border-amber-300 dark:border-amber-500/30 cursor-pointer transition-all"
+                      <td className="py-4 px-4 space-y-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase border ${
+                              isDelivered
+                                ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30"
+                                : isPending
+                                  ? "bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-400 border-amber-300 dark:border-amber-500/30"
+                                  : "bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-400 border-blue-300 dark:border-blue-500/30"
+                            }`}
                           >
-                            <Star className="h-3 w-3 mr-1" /> Give Review
-                          </Button>
-                        )}
-
-                        {hasReviewed && (
-                          <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold inline-block px-2">
-                            Reviewed ✓
+                            {p.status}
                           </span>
-                        )}
 
-                        {isPending && (
-                          <Button
-                            size="sm"
-                            disabled={actionLoading === p.id}
-                            onClick={() =>
-                              setDeleteModal({
-                                isOpen: true,
-                                parcelId: p.id,
-                                trackingId: p.trackingId,
-                              })
-                            }
-                            className="h-7 px-3 text-[10px] font-bold uppercase bg-red-100 dark:bg-red-700/20 text-red-700 hover:bg-red-700 hover:text-white border border-red-300 dark:border-red-700/30 cursor-pointer transition-all"
+                          {/* User Delivery OTP Badge */}
+                          {!isDelivered && !isCancelled && p.deliveryOtp && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-700/15 border border-red-300 dark:border-red-700/30 text-red-700 font-mono text-[10px] font-extrabold tracking-wider">
+                              <KeyRound className="h-3 w-3" />
+                              OTP: {p.deliveryOtp}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-gray-400">
+                          <span>Fee: ৳{p.payment?.amount || 0}</span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded font-bold uppercase text-[8px] border ${
+                              paymentStatus === "SUCCESS"
+                                ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30"
+                                : paymentStatus === "FAILED"
+                                  ? "bg-red-100 dark:bg-red-700/20 text-red-700 border-red-300 dark:border-red-700/30"
+                                  : "bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-400 border-amber-300 dark:border-amber-500/30"
+                            }`}
                           >
-                            Cancel
-                          </Button>
-                        )}
+                            {paymentStatus}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="py-4 px-4 text-right">
+                        <div className="inline-flex items-center justify-end flex-wrap gap-2">
+                          {/* Retry / Pay Now Button if Payment Failed or Pending */}
+                          {canRetryPayment && (
+                            <Button
+                              size="sm"
+                              disabled={retryingPaymentId === p.id}
+                              onClick={() => handleRetryPayment(p.id)}
+                              className="h-7 px-3 text-[10px] font-bold uppercase bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer transition-all shadow-sm"
+                            >
+                              <CreditCard className="h-3 w-3 mr-1" />
+                              {retryingPaymentId === p.id
+                                ? "Processing..."
+                                : paymentStatus === "FAILED"
+                                  ? "Retry Pay"
+                                  : "Pay Now"}
+                            </Button>
+                          )}
+
+                          <Link href={`/Track`} target="_blank">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-3 text-[10px] font-bold uppercase bg-slate-100 dark:bg-[#050814] border-slate-300 dark:border-white/20 text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 cursor-pointer"
+                            >
+                              Track
+                            </Button>
+                          </Link>
+
+                          {/* Give Review Button for Delivered Parcels */}
+                          {isDelivered && !hasReviewed && (
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                setReviewModal({
+                                  isOpen: true,
+                                  parcelId: p.id,
+                                  trackingId: p.trackingId,
+                                })
+                              }
+                              className="h-7 px-3 text-[10px] font-bold uppercase bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-400 hover:bg-amber-500 hover:text-white border border-amber-300 dark:border-amber-500/30 cursor-pointer transition-all"
+                            >
+                              <Star className="h-3 w-3 mr-1" /> Give Review
+                            </Button>
+                          )}
+
+                          {hasReviewed && (
+                            <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold inline-block px-2">
+                              Reviewed ✓
+                            </span>
+                          )}
+
+                          {isPending && (
+                            <Button
+                              size="sm"
+                              disabled={actionLoading === p.id}
+                              onClick={() =>
+                                setDeleteModal({
+                                  isOpen: true,
+                                  parcelId: p.id,
+                                  trackingId: p.trackingId,
+                                })
+                              }
+                              className="h-7 px-3 text-[10px] font-bold uppercase bg-red-100 dark:bg-red-700/20 text-red-700 hover:bg-red-700 hover:text-white border border-red-300 dark:border-red-700/30 cursor-pointer transition-all"
+                            >
+                              Cancel
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

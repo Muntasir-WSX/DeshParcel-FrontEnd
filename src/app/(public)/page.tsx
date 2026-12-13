@@ -15,12 +15,12 @@ export default function Home() {
     <div className="space-y-12 pb-16">
       <HeroSection />
       <HighlightsSection />
-      <PopularServices />
+      {/* <PopularServices /> */}
       <Testimonials />
       <HowItWorks />
       <CoverageSection />
       <BlogHome></BlogHome>
-      <Achievments></Achievments>
+      {/* <Achievments></Achievments> */}
       <Faq></Faq>
       <DownloadApps></DownloadApps>
       <NewsletterCTA></NewsletterCTA>
