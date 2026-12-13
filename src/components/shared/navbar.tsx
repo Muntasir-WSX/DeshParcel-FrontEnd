@@ -114,12 +114,10 @@ export default function Navbar() {
   const currentNavLinks = getNavLinks();
 
   return (
-    <header className="fixed top-4 left-0 right-0 z-50 flex justify-center px-4 transition-all duration-500">
+    <header className="fixed inset-x-0 top-0 z-50 flex justify-center border-b border-slate-200/80 bg-white/95 backdrop-blur-xl transition-colors dark:border-white/10 dark:bg-[#0b132b]/95">
       <div
-        className={`w-full transition-all duration-500 rounded-full px-5 md:px-6 py-2.5 md:py-3 flex items-center justify-between border backdrop-blur-2xl shadow-2xl ${
-          isScrolled
-            ? "max-w-5xl bg-white/80 dark:bg-[#0b132b]/90 border-slate-200 dark:border-white/25 shadow-slate-300/50 dark:shadow-black/50 scale-[0.98]"
-            : "max-w-7xl bg-white/70 dark:bg-[#0b132b]/60 border-slate-200 dark:border-white/20 shadow-slate-200/40 dark:shadow-black/40"
+        className={`mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-3 transition-colors md:px-12 ${
+          isScrolled ? "bg-white dark:bg-[#0b132b]" : "bg-transparent"
         }`}
       >
         <div className="flex items-center shrink-0">
@@ -127,7 +125,7 @@ export default function Navbar() {
         </div>
 
         {/* Desktop Nav Links */}
-        <nav className="hidden md:flex items-center gap-1 lg:gap-2 px-3 py-1 rounded-full bg-slate-100/80 dark:bg-[#0b132b]/80 border border-slate-200 dark:border-white/15 backdrop-blur-md">
+        <nav className="hidden items-center gap-1 px-2 py-1 md:flex lg:gap-2">
           {currentNavLinks.map((link) => {
             const isActive = pathname === link.href;
             return (
@@ -252,7 +250,7 @@ export default function Navbar() {
 
       {/* Mobile Menu */}
       {mobileMenuOpen && (
-        <div className="absolute top-20 left-4 right-4 bg-white/95 dark:bg-[#0b132b]/95 backdrop-blur-2xl border border-slate-200 dark:border-white/20 rounded-3xl shadow-2xl p-6 flex flex-col gap-2.5 md:hidden z-50 text-slate-800 dark:text-white">
+        <div className="absolute left-4 right-4 top-16 z-50 flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-xl dark:border-white/15 dark:bg-[#0b132b] dark:text-white md:hidden">
           {currentNavLinks.map((link) => {
             const isActive = pathname === link.href;
             return (
