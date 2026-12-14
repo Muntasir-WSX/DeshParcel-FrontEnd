@@ -7,15 +7,13 @@ import {
   MapPin,
   Package,
   Phone,
-  Sparkles,
   Tag,
   User,
   Weight,
-  Zap,
 } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
@@ -29,10 +27,34 @@ export default function CreateParcelPage() {
     receiverPhone: "",
     pickupAddress: "",
     deliveryAddress: "",
+    pickupDistrict: "",
+    deliveryDistrict: "",
     weight: "",
     category: "",
   });
   const [parcelImage, setParcelImage] = useState<File | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pickupDistrict = params.get("pickupDistrict")?.trim().slice(0, 100);
+    const deliveryDistrict = params.get("deliveryDistrict")?.trim().slice(0, 100);
+    const category = params.get("category")?.trim().slice(0, 100);
+    const requestedWeight = Number(params.get("weight"));
+    const weight =
+      Number.isFinite(requestedWeight) &&
+      requestedWeight >= 0.1 &&
+      requestedWeight <= 50
+        ? String(requestedWeight)
+        : undefined;
+
+    setFormData((current) => ({
+      ...current,
+      pickupDistrict: pickupDistrict || current.pickupDistrict,
+      deliveryDistrict: deliveryDistrict || current.deliveryDistrict,
+      category: category || current.category,
+      weight: weight ?? current.weight,
+    }));
+  }, []);
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -49,48 +71,19 @@ export default function CreateParcelPage() {
     }
   };
 
-  // AI Smart Shipping Recommendation Logic
-  const getAIRecommendation = () => {
-    const w = parseFloat(formData.weight) || 0;
-    const address = formData.deliveryAddress.toLowerCase();
-    const isDhaka = address.includes("dhaka") || address.includes("ঢাকা");
-
-    if (w > 5) {
-      return {
-        method: "Standard Delivery (Heavy Cargo)",
-        reason: " if you have parcel with weight more than 5kg, then standard cargo method is the most suitable for cost savings and safe handling.",
-        badgeColor: "bg-amber-500/10 text-amber-600 border-amber-500/20 dark:border-amber-500/30",
-      };
-    } else if (isDhaka && w <= 2 && w > 0) {
-      return {
-        method: "Express Same-Day Delivery",
-        reason: "Inside Dhaka, for light-weight parcels, our express service guarantees delivery within 4-6 hours.",
-        badgeColor: "bg-red-600/10 text-red-600 border-red-600/20 dark:border-red-600/30",
-      };
-    } else if (w > 0) {
-      return {
-        method: "Standard Nationwide Delivery",
-        reason: "All ocer the country, this is the standard and most popular choice for economical and safe delivery within 24-48 hours.",
-        badgeColor: "bg-blue-600/10 text-blue-600 border-blue-600/20 dark:border-blue-600/30",
-      };
-    }
-    return null;
-  };
-
-  const recommendation = getAIRecommendation();
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     try {
       setLoading(true);
       const token = localStorage.getItem("accessToken");
-      const BACKEND_URL =
-        process.env.NEXT_PUBLIC_API_URL ||
-        "https://desh-parcel-backend.vercel.app";
+      const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 
       if (!token) {
         throw new Error("Your session has expired. Please log in again.");
+      }
+      if (!BACKEND_URL) {
+        throw new Error("The parcel service is not configured.");
       }
 
       const data = new FormData();
@@ -98,6 +91,8 @@ export default function CreateParcelPage() {
       data.append("receiverPhone", formData.receiverPhone);
       data.append("pickupAddress", formData.pickupAddress);
       data.append("deliveryAddress", formData.deliveryAddress);
+      data.append("pickupDistrict", formData.pickupDistrict);
+      data.append("deliveryDistrict", formData.deliveryDistrict);
       data.append("weight", formData.weight);
       data.append("category", formData.category);
 
@@ -296,6 +291,39 @@ export default function CreateParcelPage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase text-slate-600 dark:text-gray-300">
+                  Pickup District
+                </label>
+                <input
+                  type="text"
+                  name="pickupDistrict"
+                  value={formData.pickupDistrict}
+                  onChange={handleChange}
+                  placeholder="e.g. Dhaka, Cumilla"
+                  maxLength={100}
+                  required
+                  className="w-full bg-slate-100 dark:bg-[#050814] border border-slate-200 dark:border-white/15 text-slate-900 dark:text-white rounded-xl px-4 py-3 text-xs outline-none focus:ring-2 focus:ring-red-700"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase text-slate-600 dark:text-gray-300">
+                  Delivery District
+                </label>
+                <input
+                  type="text"
+                  name="deliveryDistrict"
+                  value={formData.deliveryDistrict}
+                  onChange={handleChange}
+                  placeholder="e.g. Rajshahi, Barishal"
+                  maxLength={100}
+                  required
+                  className="w-full bg-slate-100 dark:bg-[#050814] border border-slate-200 dark:border-white/15 text-slate-900 dark:text-white rounded-xl px-4 py-3 text-xs outline-none focus:ring-2 focus:ring-red-700"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Weight (kg) */}
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold uppercase text-slate-600 dark:text-gray-300 flex items-center gap-1.5">
@@ -304,6 +332,8 @@ export default function CreateParcelPage() {
                 <input
                   type="number"
                   step="0.1"
+                  min="0.1"
+                  max="50"
                   name="weight"
                   value={formData.weight}
                   onChange={handleChange}
@@ -323,29 +353,18 @@ export default function CreateParcelPage() {
                   name="category"
                   value={formData.category}
                   onChange={handleChange}
-                  placeholder="e.g. Electronics, Clothing, Documents"
+                  placeholder="Describe the parcel contents"
+                  maxLength={100}
                   className="w-full bg-slate-100 dark:bg-[#050814] border border-slate-200 dark:border-white/15 text-slate-900 dark:text-white rounded-xl px-4 py-3 text-xs outline-none focus:ring-2 focus:ring-red-700"
                   required
                 />
+                <p className="text-[11px] text-slate-500 dark:text-gray-400">
+                  Backend keyword checks flag known prohibited items, but do
+                  not verify every parcel. Unlisted or unclear items are not
+                  automatically approved; ask support.
+                </p>
               </div>
             </div>
-
-            {/* AI Smart Shipping Recommendation Box (Dynamic UI) */}
-            {recommendation && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className={`p-4 rounded-2xl border ${recommendation.badgeColor} space-y-1.5 transition-all shadow-sm`}
-              >
-                <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wider">
-                  <Sparkles className="h-4 w-4 animate-spin text-red-600" />
-                  <span>AI Shipping Suggestion: {recommendation.method}</span>
-                </div>
-                <p className="text-xs leading-relaxed opacity-90">
-                  {recommendation.reason}
-                </p>
-              </motion.div>
-            )}
 
             {/* Optional Parcel Image Upload */}
             <div className="space-y-1.5">

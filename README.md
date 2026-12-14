@@ -49,7 +49,7 @@ The public website also explains DeshParcel's services, coverage, delivery prici
 - Light and dark theme support
 - Smooth scrolling and animated interactions
 - Newsletter subscription interface
-- Floating Anthony AI support assistant powered by Google Gemini
+- Floating Anthony support assistant connected to the backend OpenRouter assistant
 
 ### Authentication and account management
 
@@ -109,7 +109,9 @@ Anthony is a floating customer support assistant available throughout the applic
 - Parcel tracking
 - General courier support
 
-The assistant uses the server-side `/api/support` route, which keeps the Gemini API key out of browser requests.
+The assistant uses `/api/support` as a server-side proxy to the backend. It can
+provide verified quotes, coverage, tracking status, and item guidance; it does
+not certify that unlisted products are accepted.
 
 ## User Roles
 
@@ -167,7 +169,7 @@ The backend remains the source of truth for authentication, authorization, parce
 
 | Route | Purpose |
 | --- | --- |
-| `/api/support` | Server-side Gemini support assistant endpoint |
+| `/api/support` | Server-side proxy to the backend support assistant |
 
 ## Technology Stack
 
@@ -182,7 +184,7 @@ The backend remains the source of truth for authentication, authorization, parce
 - **Notifications:** Sonner
 - **Authentication:** Backend JWT access tokens and Google OAuth
 - **Payments:** bKash and SSLCommerz through the backend
-- **AI support:** Google Gemini API through a Next.js server route
+- **AI support:** OpenRouter through the backend, proxied by a Next.js server route
 - **Deployment:** Vercel
 
 ## Project Structure
@@ -193,7 +195,7 @@ src/
 │   ├── (auth)/                 # Login, registration, and password recovery
 │   ├── (public)/               # Public pages, parcel creation, tracking, and payments
 │   ├── api/
-│   │   └── support/            # Server-side Gemini support route
+│   │   └── support/            # Server-side backend assistant proxy
 │   ├── dashboard/
 │   │   ├── admin/              # Administrative management pages
 │   │   ├── rider/              # Rider delivery and earnings pages
@@ -217,7 +219,7 @@ src/
 - npm
 - A running DeshParcel backend, or access to the deployed backend API
 - A Google OAuth client ID if Google login is enabled
-- A Gemini API key if the AI support assistant is enabled
+- OpenRouter credentials configured on the backend if AI support is enabled
 
 ## Getting Started
 
@@ -253,7 +255,7 @@ Example `.env.local`:
 ```env
 NEXT_PUBLIC_API_URL=https://desh-parcel-backend.vercel.app
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-google-client-id
-GEMINI_API_KEY=your-gemini-api-key
+BACKEND_API_URL=https://desh-parcel-backend.vercel.app
 ```
 
 ### Variable reference
@@ -262,7 +264,7 @@ GEMINI_API_KEY=your-gemini-api-key
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_URL` | Yes | Backend origin only, for example `https://desh-parcel-backend.vercel.app` |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | If Google login is enabled | Google OAuth client ID used by the browser |
-| `GEMINI_API_KEY` | If AI support is enabled | Private Gemini API key used only by `/api/support` |
+| `BACKEND_API_URL` | Recommended for AI support | Server-only backend origin used by `/api/support`; falls back to `NEXT_PUBLIC_API_URL` |
 
 `NEXT_PUBLIC_API_URL` should not include `/api/v1`; the frontend adds the relevant API path when making requests.
 
@@ -270,9 +272,12 @@ Use this value when running the backend locally:
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000
+BACKEND_API_URL=http://localhost:5000
 ```
 
-The Gemini key must use `GEMINI_API_KEY`, not the `NEXT_PUBLIC_` prefix. If an older local setup contains `NEXT_PUBLIC_GEMINI_API_KEY`, rename it and restart the development server.
+OpenRouter credentials belong only in the backend environment. The frontend
+support route proxies recent conversation messages to the backend and never
+receives a model-provider key.
 
 ## How the Main Workflows Work
 
@@ -313,11 +318,13 @@ Payment credentials and callback secrets belong in the backend environment, not 
 ### AI support
 
 1. The user opens Anthony from the floating support button.
-2. The browser sends the message to `/api/support`.
-3. The Next.js server route sends the request to Gemini using `GEMINI_API_KEY`.
-4. The route returns the generated support response to the browser.
+2. The browser sends up to 6 recent messages to `/api/support`.
+3. The Next.js server route proxies the request to the backend assistant API.
+4. The backend calls OpenRouter and returns a concise reply and, when requested,
+   an optional non-persisted parcel draft.
 
-The API key is intentionally kept server-side and is never sent directly from the browser to Google.
+The provider key stays in the backend environment. Parcel drafts only prefill
+the form; the customer must complete addresses and submit the booking.
 
 ## Backend API Integration
 
@@ -330,6 +337,7 @@ The frontend communicates with these backend API groups:
 /api/v1/rider
 /api/v1/admin
 /api/v1/payments
+/api/v1/assistant
 ```
 
 Authenticated requests use the JWT access token returned by the login endpoint. The current client-side authentication flow stores the token in browser local storage under `accessToken` and stores the role under `userRole`.
@@ -387,7 +395,7 @@ Manually verify:
    ```env
    NEXT_PUBLIC_API_URL=https://desh-parcel-backend.vercel.app
    NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-google-client-id
-   GEMINI_API_KEY=your-gemini-api-key
+   BACKEND_API_URL=https://desh-parcel-backend.vercel.app
    ```
 
 4. Deploy the production branch.
@@ -408,7 +416,7 @@ Keep the frontend and backend environment configuration separate. Frontend publi
 
 - Never commit `.env.local`, API keys, OAuth secrets, payment credentials, database credentials, or passwords.
 - Do not use `NEXT_PUBLIC_` for private secrets.
-- Keep `GEMINI_API_KEY` server-only.
+- Keep `OPENROUTER_API_KEY` in the backend environment only.
 - Treat local-storage JWT authentication as a client-side implementation detail, not as a replacement for backend authorization.
 - The backend must validate every token, role, parcel ownership check, and payment state.
 - Rotate any API key that has accidentally been exposed in source code, logs, browser bundles, or public repositories.

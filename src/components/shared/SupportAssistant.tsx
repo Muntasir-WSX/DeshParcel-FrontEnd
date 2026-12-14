@@ -1,21 +1,65 @@
 "use client";
 
 import { Bot, BotIcon, Send, Sparkles, User, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+
+interface BookingDraft {
+	action: "PREFILL_PARCEL_FORM";
+	fields: {
+		pickupDistrict: string;
+		deliveryDistrict: string;
+		category: string;
+		weight: string;
+	};
+	quote: {
+		totalFee: number;
+		estimatedDelivery: string;
+	};
+}
 
 interface Message {
 	sender: "bot" | "user";
 	text: string;
+	bookingDraft?: BookingDraft;
 }
 
+const recentChatHistory = (conversation: Message[]) => {
+	let remainingCharacters = 2400;
+	const recentMessages: Array<{
+		role: "user" | "assistant";
+		content: string;
+	}> = [];
+
+	for (const message of conversation.slice(-6).reverse()) {
+		if (remainingCharacters === 0) break;
+
+		let content = message.text.trim().slice(-800);
+		if (!content) continue;
+
+		if (content.length > remainingCharacters) {
+			content = content.slice(-remainingCharacters);
+		}
+
+		recentMessages.push({
+			role: message.sender === "bot" ? "assistant" : "user",
+			content,
+		});
+		remainingCharacters -= content.length;
+	}
+
+	return recentMessages.reverse();
+};
+
 export default function SupportAssistant() {
+	const router = useRouter();
 	const [isOpen, setIsOpen] = useState(false);
 	const [input, setInput] = useState("");
 	const [loading, setLoading] = useState(false);
 	const [messages, setMessages] = useState<Message[]>([
 		{
 			sender: "bot",
-			text: "Hello! I am Anthony, DeshParcel AI Assistant. I can help you with tracking, coverage, or delivery charges.",
+			text: "Hello! I am Anthony, DeshParcel support. I can help with tracking, coverage, delivery charges, and parcel drafts.",
 		},
 	]);
 	const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -33,7 +77,8 @@ export default function SupportAssistant() {
 		if (!input.trim() || loading) return;
 
 		const userText = input;
-		setMessages((prev) => [...prev, { sender: "user", text: userText }]);
+		const conversation = [...messages, { sender: "user" as const, text: userText }];
+		setMessages(conversation);
 		setInput("");
 		setLoading(true);
 
@@ -41,11 +86,12 @@ export default function SupportAssistant() {
 			const response = await fetch("/api/support", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ message: userText }),
+				body: JSON.stringify({ messages: recentChatHistory(conversation) }),
 			});
 			const data = (await response.json()) as {
 				reply?: string;
 				error?: string;
+				bookingDraft?: BookingDraft;
 			};
 
 			if (!response.ok || !data.reply) {
@@ -53,16 +99,23 @@ export default function SupportAssistant() {
 			}
 
 			const reply = data.reply;
-			setMessages((prev) => [...prev, { sender: "bot", text: reply }]);
-		} catch (error) {
-			console.error("Gemini API Error:", error);
 			setMessages((prev) => [
 				...prev,
 				{
-					sender: "bot",
+					sender: "bot" as const,
+					text: reply,
+					...(data.bookingDraft ? { bookingDraft: data.bookingDraft } : {}),
+				},
+			].slice(-30));
+		} catch (error) {
+			console.error("Support API Error:", error);
+			setMessages((prev) => [
+				...prev,
+				{
+					sender: "bot" as const,
 					text: "Sorry, I am having trouble connecting to the server. Please contact our hotline.",
 				},
-			]);
+			].slice(-30));
 		} finally {
 			setLoading(false);
 		}
@@ -94,7 +147,7 @@ export default function SupportAssistant() {
 								</h3>
 								<span className="text-[10px] text-red-100 flex items-center gap-1">
 									<span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />{" "}
-									Gemini Online
+									DeshParcel Support
 								</span>
 							</div>
 						</div>
@@ -136,6 +189,28 @@ export default function SupportAssistant() {
 									}`}
 								>
 									{msg.text}
+									{msg.bookingDraft && (
+										<div className="mt-3 space-y-2">
+											<p className="text-xs font-medium">
+												Estimated fee: ৳{msg.bookingDraft.quote.totalFee} ·{" "}
+												{msg.bookingDraft.quote.estimatedDelivery}
+											</p>
+											<button
+												type="button"
+												onClick={() => {
+													const draft = msg.bookingDraft;
+													if (!draft) return;
+													const query = new URLSearchParams(
+														draft.fields,
+													);
+													router.push(`/create-parcel?${query.toString()}`);
+												}}
+												className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700"
+											>
+												Review parcel draft
+											</button>
+										</div>
+									)}
 								</div>
 							</div>
 						))}
@@ -156,6 +231,7 @@ export default function SupportAssistant() {
 							type="text"
 							value={input}
 							onChange={(e) => setInput(e.target.value)}
+							maxLength={800}
 							placeholder="Write your query..."
 							disabled={loading}
 							className="flex-1 bg-slate-100 dark:bg-[#070b19] border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-red-600 disabled:opacity-50"
